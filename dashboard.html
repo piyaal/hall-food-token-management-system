@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HallBite — Sales Dashboard</title>
+<link rel="stylesheet" href="css/style.css">
+<script src="js/firebase-config.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<style>
+  .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:14px 0}
+  .kpi{background:#fff;border:1px solid #e6e6e6;border-radius:12px;padding:14px}
+  .kpi b{font-size:24px;display:block}
+  .kpi span{color:#667085;font-size:13px}
+  .bar-row{display:grid;grid-template-columns:64px 1fr 110px;gap:10px;align-items:center;margin:8px 0}
+  .bar-track{background:#eef0f3;border-radius:8px;height:18px;overflow:hidden}
+  .bar-fill{background:#f97316;height:100%;border-radius:8px}
+  .donut-wrap{display:flex;gap:18px;align-items:center;flex-wrap:wrap}
+  .donut{width:150px;height:150px;border-radius:50%;flex:none}
+  .filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+  .hidden{display:none}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">📊 HALLBITE DASHBOARD<small>SALES · HALLS · UNPAID TOKENS</small></div>
+  <nav class="nav">
+    <span id="who" class="small muted"></span>
+    <button onclick="location.href='index.html'">← Main Site</button>
+    <button id="btn-refresh" class="ghost hidden" onclick="loadData()">↻ Refresh</button>
+    <button id="btn-logout" class="danger hidden">Logout</button>
+  </nav>
+</header>
+
+<main class="wrap">
+
+<!-- LOGIN (admins only) -->
+<section id="view-login">
+  <div class="card" style="max-width:440px;margin:24px auto">
+    <h2>Admin Login</h2>
+    <p class="muted small">This dashboard reads every token in Firestore, so it is for <b>admins only</b>. Use the same email + password as the main site's Admin Login.</p>
+    <form id="login-form">
+      <label>Email</label><input id="login-email" type="email" required placeholder="you@example.com">
+      <label>Password</label><input id="login-pass" type="password" required placeholder="Your admin password">
+      <p id="login-msg" style="color:#b42318"></p>
+      <button class="btn" style="width:100%;margin-top:8px">Login to Dashboard</button>
+    </form>
+  </div>
+</section>
+
+<!-- DASHBOARD -->
+<section id="view-dash" class="hidden">
+  <div class="card">
+    <div class="filters">
+      <div><label>Hall</label><select id="f-hall"><option value="">All halls</option><option>BSMRH</option><option>JAMH</option><option>SJRH</option><option>AKBH</option><option>SJJIH</option></select></div>
+      <div><label>Meal</label><select id="f-meal"><option value="">Lunch + Dinner</option><option value="lunch">Lunch</option><option value="dinner">Dinner</option></select></div>
+      <div><label>Date scope</label><select id="f-scope"><option value="all">All time</option><option value="today">Today</option><option value="pick">Pick a date…</option></select></div>
+      <div id="f-date-wrap" class="hidden"><label>Date</label><input type="date" id="f-date"></div>
+    </div>
+    <p class="small muted" style="margin:10px 0 0">Revenue counts <b>paid</b> tokens only. Manual payments stay pending until an admin approves them in the main site; online payment is still simulated there.</p>
+  </div>
+
+  <div class="kpis">
+    <div class="kpi"><b id="k-tokens">0</b><span>Tokens (filtered)</span></div>
+    <div class="kpi"><b id="k-revenue">৳0</b><span>Confirmed revenue (paid)</span></div>
+    <div class="kpi"><b id="k-today">৳0</b><span>Today's revenue (paid)</span></div>
+    <div class="kpi"><b id="k-unpaid">0</b><span>Unpaid / pending tokens</span></div>
+    <div class="kpi"><b id="k-unpaid-amt">৳0</b><span>Unpaid amount</span></div>
+    <div class="kpi"><b id="k-used">0</b><span>Used (served) tokens</span></div>
+    <div class="kpi"><b id="k-students">0</b><span>Total students</span></div>
+  </div>
+
+  <div class="grid2">
+    <div class="card"><h3>Token sales by hall</h3><div id="hall-bars"></div><p id="hall-bars-note" class="small muted"></p></div>
+    <div class="card"><h3>Lunch vs Dinner</h3>
+      <div class="donut-wrap">
+        <div id="donut" class="donut" style="background:#eef0f3"></div>
+        <div id="donut-legend" class="small"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card" style="margin-top:14px"><h3>Unpaid / pending tokens — follow-up list</h3>
+    <table><thead><tr><th>Token</th><th>Student</th><th>ID</th><th>Hall</th><th>Meal</th><th>Date</th><th>Amount</th></tr></thead><tbody id="unpaid-list"></tbody></table>
+  </div>
+
+  <div class="card" style="margin-top:14px"><h3>Recent tokens</h3>
+    <table><thead><tr><th>Token</th><th>Student</th><th>Hall</th><th>Meal</th><th>Date</th><th>Price</th><th>Status</th><th>Payment</th></tr></thead><tbody id="recent-list"></tbody></table>
+  </div>
+  <p class="small muted" id="dash-note"></p>
+</section>
+
+</main>
+<footer>HallBite Sales Dashboard · BSMRH · JAMH · SJRH · AKBH · SJJIH</footer>
+<script src="js/dashboard.js"></script>
+</body>
+</html>

@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hall Food Token Management System</title>
+<link rel="stylesheet" href="css/style.css">
+<style>
+/* Floating Messenger-style chat (student → admin) */
+.chat-fab{position:fixed;right:20px;bottom:20px;width:58px;height:58px;border-radius:50%;border:0;background:var(--green);color:#fff;font-size:26px;line-height:1;cursor:pointer;box-shadow:0 6px 18px rgba(0,0,0,.28);z-index:999}
+.chat-fab:hover{background:var(--green2)}
+.chat-popup{position:fixed;right:20px;bottom:90px;width:350px;max-width:calc(100vw - 32px);background:#fff;border-radius:14px;box-shadow:0 12px 32px rgba(0,0,0,.30);z-index:999;overflow:hidden}
+.chat-popup-head{display:flex;justify-content:space-between;align-items:center;background:var(--green);color:#fff;padding:10px 14px}
+.chat-popup-head button{background:rgba(255,255,255,.22);color:#fff;border:0;border-radius:8px;padding:4px 10px;cursor:pointer;font-weight:700}
+</style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="js/firebase-config.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">🍽️ HALL FOOD TOKEN<small>HALL FOOD TOKEN MANAGEMENT SYSTEM</small></div>
+  <nav class="nav">
+    <span id="who" class="small muted"></span>
+    <button data-view="home">Home</button>
+    <button data-view="about">About Us</button>
+    <button data-view="verify" id="btn-nav-verify">Verify Token</button>
+    <button id="btn-student" onclick="openAuth('login','student')">Student Login</button>
+    <button id="btn-admin" class="ghost" onclick="openAuth('login','admin')">Admin Login</button>
+    <button id="btn-logout" class="danger" style="display:none">Logout</button>
+  </nav>
+</header>
+
+<main class="wrap">
+
+<!-- HOME -->
+<section id="view-home" class="view active">
+  <div class="hero">
+    <h1>Hall Food Token<br>Management System</h1>
+    <p>Smart, Simple &amp; Digital Meal Management. Buy lunch &amp; dinner tokens, get a QR code, and verify once at the canteen — no token can ever be used twice.</p>
+    <div class="row" style="margin-top:18px">
+      <button class="btn light" id="btn-hero-student-login" onclick="openAuth('login','student')">Student Login</button>
+      <button class="btn light" id="btn-hero-student-register" onclick="openAuth('register','student')">Student Register</button>
+      <button class="btn light" id="btn-hero-verify" onclick="show('verify')">Verify a Token</button>
+    </div>
+  </div>
+  <div class="cards">
+    <div class="card"><h3>🏫 5 Halls</h3><p class="muted">BSMRH · JAMH · SJRH · AKBH · SJJIH — prices are set per hall by the admin.</p><p><b>Lunch ৳50 · Dinner ৳60</b> (default)</p></div>
+    <div class="card"><h3>🎫 One-time Tokens</h3><p class="muted">Every token gets a unique ID like <code>HFT-20261108-001</code> and a QR code. Valid → Used → never again.</p></div>
+    <div class="card"><h3>💳 Two ways to pay</h3><p class="muted"><b>Manual:</b> pay at the hall office, admin approves. <b>Online:</b> SSLCOMMERZ — currently <b>simulated</b> in the UI (no live merchant gateway connected yet); real online payment needs a merchant account with server-side verification.</p></div>
+    <div class="card"><h3>📊 Admin Reports</h3><p class="muted">Students by hall, daily &amp; monthly sales, pending approvals, price management and CSV export.</p></div>
+  </div>
+  <div class="card" style="margin-top:14px">
+    <h3>Powered by Firebase</h3>
+    <p class="small">All accounts and data are stored in <b>Firebase</b> (project: <b>HallBite</b>) — Firebase Authentication for sign-in and Cloud Firestore for students, tokens, halls and payments. Data is shared and saved online, not stored in this browser.</p>
+    <p class="small"><b>Students:</b> create your own account with your email + password using <b>Student Register</b>, then log in. <b>Admins:</b> there is no admin registration — an admin account must be created in Firebase (Authentication + a <code>users/{uid}</code> document with role <code>admin</code>) by the project owner. See <code>README.md</code>.</p>
+    <p class="small muted">Before real students use it, the project owner must publish <code>firestore.rules</code> in the Firebase Console and create the first admin document (document ID = that admin's Auth UID). SSLCOMMERZ store credentials, when added, must stay server-side — never in this code.</p>
+  </div>
+  <div class="cards">
+    <div class="card"><h3>How it works</h3><p class="muted small">1. Student registers &amp; picks a hall.<br>2. Buys Lunch / Dinner for a date.<br>3. Pays online or at the office.<br>4. Gets QR + Token ID.<br>5. Canteen verifies → serves once.</p></div>
+    <div class="card"><h3>Halls &amp; prices</h3><p class="muted small">BSMRH, JAMH, SJRH, AKBH, SJJIH<br>Lunch ৳50 · Dinner ৳60 by default.<br>Admin can change any hall's prices — new buys use the new price immediately.</p></div>
+  </div>
+  <p style="text-align:center;margin-top:18px"><button class="btn" onclick="show('about')">👥 About Us</button></p>
+</section>
+
+<!-- ABOUT -->
+<section id="view-about" class="view">
+  <h2>About Us</h2>
+  <p class="muted">The people behind the Hall Food Token Management System.</p>
+  <div class="grid2">
+    <div class="card" style="text-align:center">
+      <img src="assets/piyal.jpg" alt="Wahidul Hasan Piyal" style="width:180px;height:180px;object-fit:cover;border-radius:50%">
+      <h3 style="margin:12px 0 4px">Wahidul Hasan Piyal</h3>
+      <p class="small" style="margin:4px 0">📧 <a href="mailto:wahidulhasanpiyal@gmail.com">wahidulhasanpiyal@gmail.com</a></p>
+      <p class="small" style="margin:4px 0">📞 <a href="tel:+8801777208881">01777208881</a></p>
+    </div>
+    <div class="card" style="text-align:center">
+      <div style="width:180px;height:180px;border-radius:50%;background:#e4e7ec;color:#667085;font-size:84px;display:flex;align-items:center;justify-content:center;margin:0 auto">👤</div>
+      <h3 style="margin:12px 0 4px">Tania Sultana Asha</h3>
+      <p class="small" style="margin:4px 0">📧 <a href="mailto:taniasultana997.asha@gmail.com">taniasultana997.asha@gmail.com</a></p>
+      <p class="small" style="margin:4px 0">📞 <a href="tel:+8801720926665">01720926665</a></p>
+    </div>
+  </div>
+  <div class="card" style="margin-top:14px">
+    <h3>✉️ Contact Us</h3>
+    <p class="muted small">Send us an email — the button opens your email app with the message ready to send.</p>
+    <label>Your name</label>
+    <input id="contact-name" placeholder="Your name">
+    <label style="margin-top:10px;display:block">Your message</label>
+    <textarea id="contact-message" rows="4" placeholder="Write your message…"></textarea>
+    <p><button class="btn" onclick="sendContactEmail()">Send Email</button></p>
+    <p class="small muted">Or email us directly: <a href="mailto:wahidulhasanpiyal@gmail.com">wahidulhasanpiyal@gmail.com</a> · <a href="mailto:taniasultana997.asha@gmail.com">taniasultana997.asha@gmail.com</a></p>
+  </div>
+  <p><button class="btn ghost" onclick="show('home')">← Back to Home</button></p>
+</section>
+
+<!-- AUTH -->
+<section id="view-auth" class="view">
+  <div class="card" style="max-width:480px;margin:0 auto">
+    <h2 id="auth-title">Login</h2>
+    <form id="auth-form">
+      <div id="auth-name-wrap"><label>Full name</label><input id="auth-name" placeholder="e.g. Piyal"></div>
+      <div id="auth-studentid-wrap"><label>Student ID</label><input id="auth-studentid" placeholder="e.g. 2026001"></div>
+      <div id="auth-hall-wrap"><label>Hall</label><select id="auth-hall"><option>BSMRH</option><option>JAMH</option><option>SJRH</option><option>AKBH</option><option>SJJIH</option></select></div>
+      <label>Email</label><input id="auth-email" type="email" required placeholder="you@example.com">
+      <label>Password</label><input id="auth-pass" type="password" required minlength="6" placeholder="At least 6 characters">
+      <p id="auth-msg" style="color:#b42318"></p>
+      <button id="auth-submit" class="btn" style="width:100%;margin-top:8px">Login</button>
+    </form>
+    <p><button id="auth-switch" class="btn ghost small">No account? Register</button></p>
+  </div>
+</section>
+
+<!-- STUDENT -->
+<section id="view-student" class="view">
+  <h2 id="stu-welcome">Welcome, Student!</h2>
+  <p id="stu-meta" class="muted"></p>
+  <div class="card" style="margin:14px 0">
+    <h3>📢 Notice Board</h3>
+    <div id="notice-board-student"><p class="muted small">Loading notices…</p></div>
+  </div>
+  <div class="grid2">
+    <div class="card"><h3>🍱 Lunch — <span id="price-lunch">৳50</span></h3><p class="muted small">One token per meal, per date.</p><button class="btn" onclick="buyToken('lunch')">Buy Lunch Token</button></div>
+    <div class="card"><h3>🍽️ Dinner — <span id="price-dinner">৳60</span></h3><p class="muted small">One token per meal, per date.</p><button class="btn" onclick="buyToken('dinner')">Buy Dinner Token</button></div>
+  </div>
+  <div class="card" style="margin-top:14px">
+    <div class="grid2">
+      <div><label>Meal date</label><input type="date" id="buy-date"></div>
+      <div><label>Payment method</label><select id="buy-method"><option value="online">Online payment (SSLCOMMERZ — simulated)</option><option value="manual">Manual — pay at hall office, admin approves</option></select></div>
+    </div>
+    <p class="small muted">Manual payments stay <b>Pending</b> until an admin approves them. Online payment is currently <b>simulated</b> (no live SSLCOMMERZ gateway connected yet), so the token is issued immediately as a simulated payment; with a real gateway it would be issued only after server-side payment confirmation.</p>
+  </div>
+  <div class="card" style="margin-top:14px">
+    <h3>My Tokens</h3>
+    <table><thead><tr><th>Token ID</th><th>Meal</th><th>Date</th><th>Price</th><th>Status</th><th></th></tr></thead><tbody id="my-tokens"></tbody></table>
+  </div>
+</section>
+
+<!-- TOKEN DETAIL -->
+<section id="view-token" class="view">
+  <div id="token-detail"></div>
+  <p><button class="btn ghost" onclick="show('student')">← Back to My Tokens</button></p>
+</section>
+
+<!-- VERIFY -->
+<section id="view-verify" class="view">
+  <div class="card" style="max-width:560px;margin:0 auto">
+    <h2>Verify Token</h2><p class="muted">For canteen staff / admins. Enter a Token ID or scan its QR code. Checking and redeeming tokens at the canteen desk requires an <b>Admin login</b>.</p>
+    <form id="verify-form"><label>Token ID</label><input id="verify-input" placeholder="e.g. HFT-20261108-001" required><button class="btn" style="margin-top:12px;width:100%">Check token</button></form>
+    <div id="verify-result" style="margin-top:14px"></div>
+  </div>
+</section>
+
+<!-- ADMIN -->
+<section id="view-admin" class="view">
+  <div class="row space"><h2>Admin Dashboard</h2><span><button class="btn small" onclick="show('verify')">Verify Token</button> <button class="btn small" onclick="location.href='dashboard.html'">Sales Dashboard</button> <button class="btn light small" onclick="exportCSV()">Export CSV</button></span></div>
+  <div class="grid3">
+    <div class="card stat"><b id="stat-students">0</b><span>Total Students</span></div>
+    <div class="card stat"><b id="stat-lunch">0</b><span>Today's Lunch Tokens</span></div>
+    <div class="card stat"><b id="stat-dinner">0</b><span>Today's Dinner Tokens</span></div>
+    <div class="card stat"><b id="stat-sales">৳0</b><span>Today's Sales</span></div>
+  </div>
+  <div class="card" style="margin-top:14px"><h3>📢 Notice Board</h3>
+    <label>Send a notice — every user will see it on their panel</label>
+    <textarea id="notice-text" rows="3" placeholder="e.g. Tomorrow lunch will be served from 1 PM"></textarea>
+    <p><button class="btn" onclick="postNotice()">Send notice</button></p>
+    <div id="notice-board-admin"><p class="muted small">Loading notices…</p></div>
+  </div>
+  <div class="card" style="margin-top:14px"><h3>💬 Messages</h3>
+    <div class="grid2">
+      <div id="chat-conversations"><p class="muted small">Loading conversations…</p></div>
+      <div>
+        <div id="chat-admin-thread" style="max-height:320px;overflow-y:auto"><p class="muted small">Select a student conversation on the left.</p></div>
+        <div style="display:flex;gap:8px;margin-top:10px">
+          <input id="chat-admin-text" placeholder="Reply to the student…" style="flex:1">
+          <button class="btn" onclick="sendAdminReply()">Reply</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="card" style="margin-top:14px"><h3>Pending approvals (manual payments)</h3>
+    <table><thead><tr><th>Token</th><th>Student</th><th>Hall</th><th>Meal</th><th>Date</th><th>Price</th><th></th></tr></thead><tbody id="pending-list"></tbody></table>
+  </div>
+  <div class="card" style="margin-top:14px"><h3>Manage students</h3>
+    <input id="stu-search" placeholder="Search name, ID, hall or email…">
+    <table><thead><tr><th>Name</th><th>Student ID</th><th>Hall</th><th>Email</th><th>Tokens</th></tr></thead><tbody id="student-list"></tbody></table>
+  </div>
+  <div class="card" style="margin-top:14px"><h3>Manage token prices</h3>
+    <table><thead><tr><th>Hall</th><th>Lunch ৳</th><th>Dinner ৳</th></tr></thead><tbody id="price-table"></tbody></table>
+    <p><button class="btn" onclick="savePrices()">Save prices</button></p>
+  </div>
+  <div class="card" style="margin-top:14px"><h3>Sales report</h3><p id="report-summary" class="muted"></p>
+    <table><thead><tr><th>Date</th><th>Lunch</th><th>Dinner</th><th>Total</th></tr></thead><tbody id="report-list"></tbody></table>
+  </div>
+</section>
+
+</main>
+<footer>Hall Food Token Management System · BSMRH · JAMH · SJRH · AKBH · SJJIH</footer>
+
+<!-- Floating chat: Messenger-style button (students only) + popup window -->
+<button id="chat-fab" class="chat-fab" style="display:none" title="Message Admin" onclick="toggleChatPopup()">💬</button>
+<div id="chat-popup" class="chat-popup" style="display:none">
+  <div class="chat-popup-head"><b>💬 Message Admin</b><button onclick="toggleChatPopup()">✕</button></div>
+  <p class="muted small" style="padding:8px 14px 0;margin:0">Questions or problems? Write to the hall admin here — any admin can reply.</p>
+  <div id="chat-student" style="max-height:320px;overflow-y:auto;padding:6px 14px"><p class="muted small">Loading messages…</p></div>
+  <div style="display:flex;gap:8px;padding:10px 14px 14px">
+    <input id="chat-student-text" placeholder="Write a message to the admin…" style="flex:1">
+    <button class="btn" onclick="sendStudentMessage()">Send</button>
+  </div>
+</div>
+
+<script src="js/app.js"></script>
+</body>
+</html>

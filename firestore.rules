@@ -1,0 +1,117 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() { return request.auth != null; }
+
+    // IMPORTANT — READ BEFORE CREATING THE FIRST ADMIN:
+    // isAdmin() looks up users/{request.auth.uid} — i.e. the admin profile
+    // document whose DOCUMENT ID equals that user's Firebase Auth UID.
+    // HallBite already contains a users/test-user document with role
+    // "admin", but its document ID ("test-user") does NOT equal Piyal's
+    // Auth UID (<ADMIN_AUTH_UID>), so isAdmin() will return
+    // false for him until a users/<ADMIN_AUTH_UID> document
+    // with role "admin" is created MANUALLY in the Firebase Console.
+    // That console step cannot be done from app code (by design — clients
+    // must never be able to grant themselves admin).
+    function isAdmin() {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+    }
+    function isSelf(userId) { return isSignedIn() && request.auth.uid == userId; }
+    function isOwner(data) { return isSignedIn() && data.ownerUid == request.auth.uid; }
+
+    // Users: read your own doc (or any doc, if admin).
+    // Create: only your OWN document, and role MUST be "student" — the
+    // client can never self-assign "admin". Admin docs are created only
+    // in the Firebase Console / Admin SDK.
+    // Update: your own doc, but the role field may not change.
+    match /users/{userId} {
+      allow read: if isSelf(userId) || isAdmin();
+      allow create: if isSelf(userId)
+                    && request.resource.data.role == 'student'
+                    && request.resource.data.email is string;
+      allow update: if (isSelf(userId)
+                      && request.resource.data.role == resource.data.role)
+                    || isAdmin();
+      allow delete: if isAdmin();
+    }
+
+    // Halls: public read (anyone, even signed-out, may see prices),
+    // admin-only write (price changes, seeding the 5 halls).
+    match /halls/{hallId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // Tokens: the document ID is the tokenId. Ownership is ownerUid
+    // (the buyer's Firebase Auth UID).
+    // Read: the owner, or an admin (the canteen verify desk is an admin —
+    // a signed-out check will be denied, by design).
+    // Create: signed-in students for THEMSELVES only (ownerUid == uid),
+    // and a new token may never be created already "used".
+    // Update / delete: admin only (approve a pending token, mark it used,
+    // or delete a rejected request). Students cannot change a token after
+    // buying it, so price/status cannot be forged from the client.
+    match /tokens/{tokenId} {
+      allow read: if isAdmin() || isOwner(resource.data);
+      allow create: if isOwner(request.resource.data)
+                    && request.resource.data.tokenId == tokenId
+                    && request.resource.data.status in ['pending', 'unused']
+                    && request.resource.data.paymentStatus in ['pending', 'paid'];
+      allow update: if isAdmin();
+      allow delete: if isAdmin();
+    }
+
+    // Payments: ownership is ownerUid. Admins can read all.
+    // Create: the owner only, and the status must match the method —
+    //   manual  -> "pending" (an admin confirms it after seeing the money)
+    //   online  -> "paid" is accepted here ONLY because the online flow in
+    //              this student project is SIMULATED. In real production a
+    //              "paid" status must be written only after SERVER-SIDE
+    //              gateway verification (e.g. SSLCOMMERZ validation in a
+    //              Cloud Function) — never trusted from the client.
+    // Update / delete: admin only (approve/reject flows).
+    match /payments/{paymentId} {
+      allow read: if isAdmin() || isOwner(resource.data);
+      allow create: if isOwner(request.resource.data)
+                    && ((request.resource.data.method == 'manual' && request.resource.data.status == 'pending')
+                        || (request.resource.data.method == 'online' && request.resource.data.status == 'paid'));
+      allow update, delete: if isAdmin();
+    }
+
+    // Notices: the notice board. Any signed-in user (student or admin)
+    // can READ the board; only an admin can create or delete a notice,
+    // and a notice can only be created in the admin's own name
+    // (authorUid == the sender's UID). Students can never post.
+    match /notices/{noticeId} {
+      allow read: if isSignedIn();
+      allow create: if isAdmin()
+                    && request.resource.data.authorUid == request.auth.uid
+                    && request.resource.data.message is string;
+      allow update: if false;
+      allow delete: if isAdmin();
+    }
+
+    // Messages: a private conversation thread between ONE student and
+    // the admins. Every message in the thread carries the student's UID
+    // as studentUid. A student can read and write ONLY in their own
+    // thread, and only as themselves (senderUid == own uid and
+    // senderRole "student" — a student can never post as an admin or
+    // into someone else's thread). Any admin can read every thread and
+    // reply in any of them. Messages cannot be edited; an admin may
+    // delete (moderation).
+    match /messages/{messageId} {
+      allow read: if isAdmin()
+                  || (isSignedIn() && resource.data.studentUid == request.auth.uid);
+      allow create: if isSignedIn()
+                    && request.resource.data.senderUid == request.auth.uid
+                    && request.resource.data.text is string
+                    && (isAdmin()
+                        || (request.resource.data.studentUid == request.auth.uid
+                            && request.resource.data.senderRole == 'student'));
+      allow update: if false;
+      allow delete: if isAdmin();
+    }
+  }
+}

@@ -1,0 +1,1 @@
+{"hosting":{"ignore":["firebase.json","**/.*","firestore.rules","README.md","FIREBASE-GO-LIVE.md","DEPLOY-LIVE.md"],"public":"."}}
